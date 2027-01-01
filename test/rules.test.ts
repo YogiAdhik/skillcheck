@@ -4,6 +4,7 @@ import {
   dangerousPatterns,
   descriptionQuality,
   frontmatterFields,
+  nameFormat,
   relativeLinks,
   tokenBudget,
 } from '../src/lint/rules.js'
@@ -101,17 +102,47 @@ describe('lint rules', () => {
     expect(shortFindings).toHaveLength(1)
     expect(shortFindings[0].message).toContain('20 chars')
 
-    // Branch 2: description over 1536 chars (with trigger language to avoid other warnings)
+    // Branch 2: description over 1536 chars (also over the 1024-char spec max)
     const longDesc = { ...s, description: 'Use when testing. ' + 'x'.repeat(1600) }
     const longFindings = descriptionQuality(longDesc)
-    expect(longFindings).toHaveLength(1)
-    expect(longFindings[0].message).toContain('1536 chars')
+    expect(longFindings).toHaveLength(2)
+    expect(longFindings.some((f) => f.message.includes('1536 chars'))).toBe(true)
+    expect(longFindings.some((f) => f.message.includes('1024 chars'))).toBe(true)
 
     // Branch 3: description lacking trigger language (sufficient length to avoid other warnings)
     const noTriggerDesc = { ...s, description: 'A simple description without special words that is long enough.' }
     const noTriggerFindings = descriptionQuality(noTriggerDesc)
     expect(noTriggerFindings).toHaveLength(1)
     expect(noTriggerFindings[0].message).toContain('trigger language')
+  })
+
+  test('description over the 1024-char spec max is an error', () => {
+    const s = fixture('good-skill')
+    const over = { ...s, description: 'Use when testing. ' + 'x'.repeat(1100) }
+    const findings = descriptionQuality(over)
+    expect(findings.some((f) => f.severity === 'error' && f.message.includes('1024 chars'))).toBe(true)
+  })
+
+  test('name format is clean for a well-formed name', () => {
+    expect(nameFormat(fixture('good-skill'))).toHaveLength(0)
+  })
+
+  test('name over 64 chars is an error', () => {
+    const s = fixture('good-skill')
+    const findings = nameFormat({ ...s, frontmatter: { ...s.frontmatter, name: 'a'.repeat(65) } })
+    expect(findings.some((f) => f.message.includes('64 chars'))).toBe(true)
+  })
+
+  test('name with disallowed characters is an error', () => {
+    const s = fixture('good-skill')
+    const findings = nameFormat({ ...s, frontmatter: { ...s.frontmatter, name: 'My_Skill!' } })
+    expect(findings.some((f) => f.message.includes('lowercase letters, numbers and hyphens'))).toBe(true)
+  })
+
+  test('name with a reserved word is an error', () => {
+    const s = fixture('good-skill')
+    const findings = nameFormat({ ...s, frontmatter: { ...s.frontmatter, name: 'claude-helper' } })
+    expect(findings.some((f) => f.message.includes('reserved word'))).toBe(true)
   })
 
   test('when_to_use counts toward the 1536-char cap', () => {

@@ -30,12 +30,28 @@ export const descriptionQuality: Rule = (s) => {
   const out: Finding[] = []
   if (d.length < 20)
     out.push(finding(s, 'description-quality', 'warning', 'description under 20 chars; unlikely to trigger reliably'))
+  if (d.length > 1024)
+    out.push(finding(s, 'description-quality', 'error', 'description over 1024 chars; exceeds the Skills spec max and will be rejected'))
   // claude code truncates description + when_to_use at 1536 chars combined
   const whenToUse = typeof s.frontmatter.when_to_use === 'string' ? s.frontmatter.when_to_use : ''
   if (d.length + whenToUse.length > 1536)
     out.push(finding(s, 'description-quality', 'warning', 'description over 1536 chars (counting when_to_use); gets truncated in listings'))
   if (!/\b(use|when|for|trigger)\b/i.test(d))
     out.push(finding(s, 'description-quality', 'warning', 'description has no trigger language ("use when ...") — the agent decides from this text alone'))
+  return out
+}
+
+const RESERVED_NAME_WORDS = /(^|-)(anthropic|claude)($|-)/i
+
+export const nameFormat: Rule = (s) => {
+  const name = s.frontmatter.name
+  if (typeof name !== 'string' || !name.trim()) return []
+  const out: Finding[] = []
+  if (name.length > 64) out.push(finding(s, 'name-format', 'error', 'name over 64 chars (max is 64)'))
+  if (!/^[a-z0-9-]+$/.test(name))
+    out.push(finding(s, 'name-format', 'error', 'name must contain only lowercase letters, numbers and hyphens'))
+  if (RESERVED_NAME_WORDS.test(name))
+    out.push(finding(s, 'name-format', 'error', 'name contains a reserved word (anthropic/claude)'))
   return out
 }
 
@@ -94,4 +110,4 @@ export const dangerousPatterns: Rule = (s) => {
   return out
 }
 
-export const allRules: Rule[] = [frontmatterFields, descriptionQuality, tokenBudget, relativeLinks, dangerousPatterns]
+export const allRules: Rule[] = [frontmatterFields, descriptionQuality, nameFormat, tokenBudget, relativeLinks, dangerousPatterns]
